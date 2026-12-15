@@ -63,6 +63,7 @@ select:disabled{opacity:.4;cursor:default}
 .lvl button{padding:8px 14px;font-weight:700}
 .lvl button:disabled{opacity:.35;cursor:default}
 .lvdesc{grid-column:1/-1;margin:0;font-size:.95rem;color:var(--ink)}
+.shqr{display:flex;justify-content:center}.shqr svg{width:min(260px,70vw);height:auto;border-radius:8px}
 #installHelp ol{margin:6px 0 0;padding-left:20px}
 #installHelp li{margin:4px 0}
 button:hover{border-color:var(--accent)}
@@ -160,14 +161,45 @@ label.chk input{width:18px;height:18px;accent-color:var(--accent)}
   <p class="meta" style="margin-top:14px">Notation : une note seule s'écrit en solfège (Do, Ré, Mi…) ; les accords et les tonalités en lettres (C, Am7, « en G »). La basse s'écrit en clé de Fa, une octave au-dessus de ce qu'on entend.</p>
 </section>
 
+<section class="panel" id="p-share" aria-labelledby="shTitle">
+  <h2 id="shTitle">Partager</h2>
+  <p class="lead">Fais scanner le QR code avec l'appareil photo d'un téléphone ou d'une tablette, ou envoie le lien.</p>
+  <div class="card">
+    <div class="seg" role="group" aria-label="Que partager ?" style="margin:0 0 14px">
+      <button type="button" id="shApp" aria-pressed="false">L'appli</button>
+      <button type="button" id="shEx" aria-pressed="true">L'exercice en cours</button>
+    </div>
+    <p class="lvdesc" id="shDesc" style="margin:0 0 14px"></p>
+    <div class="shqr" id="shQR"></div>
+    <input type="text" id="shUrl" readonly aria-label="Lien à partager" style="width:100%;margin:14px 0 10px;font-size:.85rem">
+    <div class="row">
+      <button type="button" id="shCopy" class="primary">Copier le lien</button>
+      <button type="button" id="shNative">Partager…</button>
+      <button type="button" id="shPng">Télécharger le QR code</button>
+      <span class="meta" id="shMsg" aria-live="polite"></span>
+    </div>
+    <p class="meta" style="margin:14px 0 0">L'exercice partagé est celui que tu as réglé en dernier dans « Lecture de notes » ou « Lignes de basse » : niveau (ou réglages libres), tempo et swing. Les partitions restent tirées au hasard : chacun a la sienne.</p>
+  </div>
+</section>
+
 </main>
-<footer class="meta" style="max-width:1100px;margin:0 auto;padding:0 20px 30px;text-align:center">Déchiffrage Basse · <span id="appver">version 4</span> · © 2026 Mickael Le Van<br><span style="font-size:12px">Sons : basse <a href="https://www.karoryfer.com/karoryfer-samples" target="_blank" rel="noopener">Karoryfer Samples</a> (CC BY 3.0) · batterie Virtuosity Drums et contrebasse <a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO 2</a> (CC0)</span></footer>
+<footer class="meta" style="max-width:1100px;margin:0 auto;padding:0 20px 30px;text-align:center">Déchiffrage Basse · <span id="appver">version 5</span> · © 2026 Mickael Le Van<br><span style="font-size:12px">Sons : basse <a href="https://www.karoryfer.com/karoryfer-samples" target="_blank" rel="noopener">Karoryfer Samples</a> (CC BY 3.0) · batterie Virtuosity Drums et contrebasse <a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO 2</a> (CC0)</span></footer>
 <script src="contenu/lignes.js"></script>
 <script src="contenu/niveaux.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('lecb-'+k);return v===null?d:v;}catch(e){return d;}},set(k,v){try{localStorage.setItem('lecb-'+k,v);}catch(e){}}};
+// Exercice partagé par lien ou QR code : ?j=lignes&m=niv&n=12&bpm=70&sw=0 (+ réglages g… en mode libre)
+const SITE='https://mlevan8395.github.io/dechiffrage-basse/';
+(function(){try{const q=new URLSearchParams(location.search),j=q.get('j');if(!j||!/^(notes|lignes)$/.test(j))return;
+  const gid=j==='notes'?'lecture':'lignes';store.set('route',j);
+  store.set('mode-'+gid,q.get('m')==='libre'?'libre':'niv');
+  if(q.get('n'))store.set('lv-'+gid,String(Math.max(0,(+q.get('n')||1)-1)));
+  const b=+q.get('bpm');if(b>=30&&b<=240)store.set('bpm',String(b));
+  if(q.has('sw'))store.set('swing',q.get('sw')==='1'?'1':'0');
+  q.forEach((v,k)=>{if(/^g[A-Za-z0-9_]+$/.test(k))store.set('g-'+k,v);});
+  history.replaceState(null,'',location.pathname+'#'+j);}catch(e){}})();
 
 // ===================== Théorie =====================
 const TUN={1:43,2:38,3:33,4:28},NS=4;           // basse 4 cordes, hauteurs réelles (Mi grave = E1) ; 1 = Sol, 4 = Mi grave
@@ -990,14 +1022,91 @@ function renderGame(){
   $('gInfo').textContent='';preview();
 }
 
+const QR=(()=>{
+  const ECC=[-1,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28];
+  const NB=[-1,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49];
+  const rawMods=v=>{let r=(16*v+128)*v+64;if(v>=2){const n=Math.floor(v/7)+2;r-=(25*n-10)*n-55;if(v>=7)r-=36;}return r;};
+  const dataCW=v=>Math.floor(rawMods(v)/8)-ECC[v]*NB[v];
+  const mul=(x,y)=>{let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x;}return z&255;};
+  const divisor=d=>{const r=new Array(d).fill(0);r[d-1]=1;let root=1;for(let i=0;i<d;i++){for(let j=0;j<d;j++){r[j]=mul(r[j],root);if(j+1<d)r[j]^=r[j+1];}root=mul(root,2);}return r;};
+  const remainder=(data,div)=>{const r=div.map(()=>0);for(const b of data){const f=b^r.shift();r.push(0);div.forEach((c,i)=>{r[i]^=mul(c,f);});}return r;};
+  const alignPos=v=>{if(v===1)return[];const n=Math.floor(v/7)+2,step=v===32?26:Math.ceil((v*4+4)/(n*2-2))*2,res=[6];for(let p=v*4+10;res.length<n;p-=step)res.splice(1,0,p);return res;};
+  const bit=(x,i)=>((x>>>i)&1)!==0;
+  const MASK=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0,
+    (x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+  function encode(text){
+    const bytes=Array.from(new TextEncoder().encode(text));
+    let v=1;for(;v<=40;v++)if(4+(v<10?8:16)+8*bytes.length<=dataCW(v)*8)break;
+    if(v>40)throw new Error('Texte trop long pour un QR code');
+    const bb=[],put=(val,len)=>{for(let i=len-1;i>=0;i--)bb.push((val>>>i)&1);};
+    put(4,4);put(bytes.length,v<10?8:16);bytes.forEach(b=>put(b,8));
+    const cap=dataCW(v)*8;put(0,Math.min(4,cap-bb.length));put(0,(8-bb.length%8)%8);
+    for(let p=0xEC;bb.length<cap;p^=0xEC^0x11)put(p,8);
+    const data=[];for(let i=0;i<bb.length;i+=8){let b=0;for(let j=0;j<8;j++)b=b<<1|bb[i+j];data.push(b);}
+    // blocs et correction d'erreurs
+    const nb=NB[v],ec=ECC[v],raw=Math.floor(rawMods(v)/8),nShort=nb-raw%nb,shortLen=Math.floor(raw/nb),div=divisor(ec),blocks=[];
+    for(let i=0,k=0;i<nb;i++){const dat=data.slice(k,k+shortLen-ec+(i<nShort?0:1));k+=dat.length;const e=remainder(dat,div);if(i<nShort)dat.push(0);blocks.push(dat.concat(e));}
+    const cw=[];for(let i=0;i<blocks[0].length;i++)blocks.forEach((b,j)=>{if(i!==shortLen-ec||j>=nShort)cw.push(b[i]);});
+    // matrice
+    const size=v*4+17,M=[...Array(size)].map(()=>Array(size).fill(false)),F=[...Array(size)].map(()=>Array(size).fill(false));
+    const set=(x,y,d)=>{M[y][x]=d;F[y][x]=true;};
+    for(let i=0;i<size;i++){set(6,i,i%2===0);set(i,6,i%2===0);}
+    [[3,3],[size-4,3],[3,size-4]].forEach(([x,y])=>{for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy)),xx=x+dx,yy=y+dy;if(xx>=0&&xx<size&&yy>=0&&yy<size)set(xx,yy,d!==2&&d!==4);}});
+    const ap=alignPos(v),na=ap.length;
+    for(let i=0;i<na;i++)for(let j=0;j<na;j++){if((i===0&&j===0)||(i===0&&j===na-1)||(i===na-1&&j===0))continue;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(ap[i]+dx,ap[j]+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1);}
+    const fmt=mask=>{const d=(0<<3)|mask;let r=d;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const b=(d<<10|r)^0x5412;
+      for(let i=0;i<=5;i++)set(8,i,bit(b,i));set(8,7,bit(b,6));set(8,8,bit(b,7));set(7,8,bit(b,8));for(let i=9;i<15;i++)set(14-i,8,bit(b,i));
+      for(let i=0;i<8;i++)set(size-1-i,8,bit(b,i));for(let i=8;i<15;i++)set(8,size-15+i,bit(b,i));set(8,size-8,true);};
+    fmt(0);
+    if(v>=7){let r=v;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);const b=v<<12|r;for(let i=0;i<18;i++){const a=size-11+i%3,c=Math.floor(i/3);set(a,c,bit(b,i));set(c,a,bit(b,i));}}
+    let i=0;for(let right=size-1;right>=1;right-=2){if(right===6)right=5;for(let vert=0;vert<size;vert++)for(let j=0;j<2;j++){const x=right-j,up=((right+1)&2)===0,y=up?size-1-vert:vert;if(!F[y][x]&&i<cw.length*8){M[y][x]=bit(cw[i>>>3],7-(i&7));i++;}}}
+    const apply=m=>{for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!F[y][x]&&MASK[m](x,y))M[y][x]=!M[y][x];};
+    const penalty=()=>{let p=0,dark=0;const lines=[];for(let y=0;y<size;y++){lines.push(M[y].map(d=>d?1:0).join(''));}for(let x=0;x<size;x++)lines.push(M.map(r=>r[x]?1:0).join(''));
+      lines.forEach(s=>{const re=/0{5,}|1{5,}/g;let m;while((m=re.exec(s)))p+=m[0].length-2;const pad='0000'+s+'0000';for(const pat of['00001011101','10111010000']){let k=pad.indexOf(pat);while(k>=0){p+=40;k=pad.indexOf(pat,k+1);}}});
+      for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){const c=M[y][x];if(c===M[y][x+1]&&c===M[y+1][x]&&c===M[y+1][x+1])p+=3;}
+      M.forEach(r=>r.forEach(d=>{if(d)dark++;}));p+=10*Math.floor(Math.abs(dark*20-size*size*10)/(size*size));return p;};
+    let best=0,bp=Infinity;for(let m=0;m<8;m++){apply(m);fmt(m);const p=penalty();if(p<bp){bp=p;best=m;}apply(m);}
+    apply(best);fmt(best);return M;
+  }
+  function svg(text,px){const M=encode(text),n=M.length,q=4,W=n+2*q;let d='';
+    M.forEach((r,y)=>r.forEach((c,x)=>{if(c)d+=`M${x+q} ${y+q}h1v1h-1z`;}));
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${W}" width="${px||W*6}" height="${px||W*6}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${W}" height="${W}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;}
+  return {encode,svg};
+})();
+
+// ===================== Partager =====================
+let SHARE_WHAT=store.get('share','ex');
+function exLink(){const r=store.get('route','notes'),it=MENU.find(m=>m.id===r&&m.game)||MENU[0],g=GAMES.find(x=>x.id===it.game);
+  const lv=g.niveaux?g.niveaux():[],niv=lv.length>0&&store.get('mode-'+g.id,'niv')==='niv',q=new URLSearchParams();
+  q.set('j',it.id);q.set('m',niv?'niv':'libre');
+  let desc=it.t;
+  if(niv){const k=Math.min(lv.length-1,Math.max(0,+store.get('lv-'+g.id,'0')||0));q.set('n',String(k+1));desc+=', niveau '+(k+1);if(g.optsNiv){const d=document.createElement('div');d.innerHTML=g.optsNiv();d.querySelectorAll('select').forEach(sel=>q.set(sel.id,sel.value));}}
+  else{const d=document.createElement('div');d.innerHTML=g.opts();d.querySelectorAll('select').forEach(sel=>q.set(sel.id,sel.value));desc+=', réglages libres';if(g.id==='lignes'){const S=STY.find(x=>x.id===store.get('g-gSty','rock'));if(S)desc+=', '+S.t.toLowerCase();}}
+  q.set('bpm',String(BPMV));q.set('sw',SWING?'1':'0');
+  desc+=', tempo '+BPMV+(SWING?', swing':'');
+  return {url:SITE+'?'+q.toString(),desc};}
+function renderShare(){
+  const ex=SHARE_WHAT==='ex',L=ex?exLink():{url:SITE,desc:"L'appli Déchiffrage Basse, avec tous ses niveaux."};
+  $('shApp').setAttribute('aria-pressed',!ex);$('shEx').setAttribute('aria-pressed',ex);
+  $('shDesc').textContent=ex?'Exercice : '+L.desc+'. En ouvrant ce lien, on arrive directement sur cet exercice, avec les mêmes réglages.':L.desc;
+  $('shQR').innerHTML=QR.svg(L.url,260);$('shUrl').value=L.url;$('shMsg').textContent='';
+  $('shNative').hidden=!navigator.share;
+  $('shCopy').onclick=async()=>{try{await navigator.clipboard.writeText(L.url);}catch(e){$('shUrl').select();try{document.execCommand('copy');}catch(e2){}}$('shMsg').textContent='Lien copié.';};
+  $('shNative').onclick=()=>{navigator.share({title:'Déchiffrage Basse',text:ex?'Exercice de déchiffrage : '+L.desc:'Déchiffrage Basse',url:L.url}).catch(()=>{});};
+  $('shPng').onclick=()=>{const M=QR.encode(L.url),n=M.length,sc=12,q=4,W=(n+2*q)*sc,c=document.createElement('canvas');c.width=c.height=W;const x=c.getContext('2d');
+    x.fillStyle='#fff';x.fillRect(0,0,W,W);x.fillStyle='#000';M.forEach((r,yy)=>r.forEach((d,xx)=>{if(d)x.fillRect((xx+q)*sc,(yy+q)*sc,sc,sc);}));
+    const a=document.createElement('a');a.download=ex?'qr-exercice-dechiffrage-basse.png':'qr-dechiffrage-basse.png';a.href=c.toDataURL('image/png');document.body.appendChild(a);a.click();a.remove();};
+}
+
 // ===================== Navigation, thème, main =====================
-const MENU=[{id:'notes',t:'Lecture de notes',game:'lecture'},{id:'lignes',t:'Lignes de basse',game:'lignes'}];
+const MENU=[{id:'notes',t:'Lecture de notes',game:'lecture'},{id:'lignes',t:'Lignes de basse',game:'lignes'},{id:'partager',t:'Partager'}];
 function route(){
   const h=location.hash.slice(1),it=MENU.find(m=>m.id===h)||MENU.find(m=>m.id===store.get('route','notes'))||MENU[0];
-  store.set('route',it.id);
+  if(it.game)store.set('route',it.id);
   if(RUN.on)stopGame();
   $('tabs').innerHTML=MENU.map(m=>`<a href="#${m.id}"${m===it?' aria-current="page"':''}>${esc(m.t)}</a>`).join('');
-  GI=GAMES.findIndex(g=>g.id===it.game);renderGame();
+  $('p-jeux').classList.toggle('on',!!it.game);$('p-share').classList.toggle('on',!it.game);
+  if(it.game){GI=GAMES.findIndex(g=>g.id===it.game);renderGame();}else renderShare();
   window.scrollTo(0,0);
 }
 function setHand(g){LEFTY=g;store.set('main',g?'G':'D');$('hD').setAttribute('aria-pressed',!g);$('hG').setAttribute('aria-pressed',g);if(!RUN.on)preview();}
@@ -1015,6 +1124,7 @@ function start(){
   $('theme').onclick=()=>{const l=document.documentElement.getAttribute('data-theme')==='light';document.documentElement.setAttribute('data-theme',l?'dark':'light');store.set('theme',l?'dark':'light');setThemeBtn();};
   setThemeBtn();
   const setMode=m=>{store.set('mode-'+GAMES[GI].id,m);if(RUN.on)stopGame();renderGame();};$('mNiv').onclick=()=>setMode('niv');$('mLib').onclick=()=>setMode('libre');
+  const shSet=w=>{SHARE_WHAT=w;store.set('share',w);renderShare();};$('shApp').onclick=()=>shSet('app');$('shEx').onclick=()=>shSet('ex');
   window.addEventListener('hashchange',route);route();
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&RUN.on)stopGame();});
   // appli installable
